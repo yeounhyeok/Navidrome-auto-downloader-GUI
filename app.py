@@ -5,7 +5,7 @@ import threading
 import time
 import json
 import signal
-import sys
+from downloader import preview_metadata
 
 app = Flask(__name__)
 
@@ -22,7 +22,7 @@ class TaskManager:
 task_manager = TaskManager()
 
 def run_download_task(cmd):
-    """Background task to run the shell script, output to Docker logs (stdout), and capture for UI."""
+    """Background task to run downloader pipeline, output to Docker logs (stdout), and capture for UI."""
     task_manager.is_running = True
     task_manager.logs = [] # Clear logs for new run
     
@@ -102,6 +102,8 @@ def download():
     folder_name = request.form.get('folder_name')
     new_folder_name = request.form.get('new_folder_name')
     youtube_url = request.form.get('youtube_url')
+    resolver_mode = request.form.get('resolver_mode', 'balanced')
+    overrides_json = request.form.get('metadata_overrides', '{}')
     
     # Use new folder name if provided, otherwise use selected folder
     target_folder = new_folder_name if new_folder_name else folder_name
@@ -110,7 +112,16 @@ def download():
         return jsonify({"status": "error", "message": "Missing arguments"}), 400
 
     # Prepare command
-    cmd = ['./download_music.sh', target_folder, youtube_url]
+    cmd = [
+        'python',
+        'downloader.py',
+        target_folder,
+        youtube_url,
+        '--resolver-mode',
+        resolver_mode,
+        '--overrides-json',
+        overrides_json,
+    ]
     
     # Start background thread
     thread = threading.Thread(target=run_download_task, args=(cmd,))
@@ -128,6 +139,29 @@ def stop():
         return jsonify({"status": "stopped", "message": "Download task stopped."})
     else:
         return jsonify({"status": "error", "message": "Failed to stop task or task already finished."}), 500
+
+
+@app.route('/preview', methods=['POST'])
+def preview():
+    youtube_url = request.form.get('youtube_url')
+    preview_limit = int(request.form.get('preview_limit', 5))
+    if not youtube_url:
+        return jsonify({"status": "error", "message": "Missing youtube_url"}), 400
+
+    try:
+        previews = preview_metadata(youtube_url, limit=preview_limit)
+    except Exception as exc:
+        return jsonify({"status": "error", "message": f"Preview failed: {exc}"}), 500
+
+    ambiguous = [item for item in previews if item.get("ambiguous")]
+    return jsonify(
+        {
+            "status": "ok",
+            "count": len(previews),
+            "ambiguous_count": len(ambiguous),
+            "items": previews,
+        }
+    )
 
 @app.route('/stream')
 def stream():

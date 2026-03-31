@@ -1,6 +1,8 @@
 services:
     navidrome-downloader:
-      image: ghcr.io/yeounhyeok/navidrome-auto-downloader-gui:latest
+      #image: ghcr.io/yeounhyeok/navidrome-auto-downloader-gui:latest
+      build:
+        context: .
       container_name: navidrome-downloader
       ports:
         - "5000:5000"

@@ -5,6 +5,7 @@ RUN apt-get update && apt-get install -y \
     ffmpeg \
     curl \
     atomicparsley \
+    nodejs \
     && rm -rf /var/lib/apt/lists/*
 
 # Set working directory

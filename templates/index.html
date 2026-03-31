@@ -11,6 +11,10 @@
         button:hover { background: #0056b3; }
         #log { background: #f4f4f4; padding: 1rem; margin-top: 1rem; white-space: pre-wrap; height: 300px; overflow-y: scroll; border: 1px solid #ddd; }
         .hidden { display: none; }
+        #reviewPanel { background: #fff8e6; border: 1px solid #f0d890; padding: 1rem; margin-top: 1rem; }
+        .review-item { border-top: 1px solid #e8d7a5; padding-top: 0.75rem; margin-top: 0.75rem; }
+        .review-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 1rem; }
+        .review-grid input[type="text"] { width: 100%; }
     </style>
 </head>
 <body>
@@ -32,11 +36,29 @@
             <label for="youtube_url">YouTube/Playlist URL:</label>
             <input type="text" id="youtube_url" name="youtube_url" required>
         </div>
+        <div class="form-group">
+            <label>
+                <input type="checkbox" id="review_ambiguous" checked>
+                Review ambiguous metadata before download
+            </label>
+        </div>
+        <input type="hidden" id="resolver_mode" name="resolver_mode" value="balanced">
+        <input type="hidden" id="metadata_overrides" name="metadata_overrides" value="{}">
         <div style="display: flex; gap: 10px;">
             <button type="submit" id="startBtn">Start Download</button>
             <button type="button" id="stopBtn" style="background-color: #dc3545;" disabled>Stop</button>
         </div>
     </form>
+
+    <div id="reviewPanel" class="hidden">
+        <h3 style="margin-top: 0;">Ambiguous Metadata Review</h3>
+        <div id="reviewList"></div>
+        <div style="display: flex; gap: 10px; margin-top: 1rem;">
+            <button type="button" id="proceedSuggestedBtn">Proceed With Suggested / Overrides</button>
+            <button type="button" id="proceedLocalBtn" style="background-color: #6c757d;">Continue Without External Metadata</button>
+            <button type="button" id="cancelReviewBtn" style="background-color: #dc3545;">Cancel</button>
+        </div>
+    </div>
     
     <div id="log">Logs will appear here...</div>
 
@@ -47,8 +69,17 @@
         const urlInput = document.getElementById('youtube_url');
         const startBtn = document.getElementById('startBtn');
         const stopBtn = document.getElementById('stopBtn');
+        const reviewCheckbox = document.getElementById('review_ambiguous');
+        const reviewPanel = document.getElementById('reviewPanel');
+        const reviewList = document.getElementById('reviewList');
+        const resolverModeInput = document.getElementById('resolver_mode');
+        const metadataOverridesInput = document.getElementById('metadata_overrides');
+        const proceedSuggestedBtn = document.getElementById('proceedSuggestedBtn');
+        const proceedLocalBtn = document.getElementById('proceedLocalBtn');
+        const cancelReviewBtn = document.getElementById('cancelReviewBtn');
         
         let folderData = {};
+        let pendingFormData = null;
 
         // Load folders on startup
         async function loadFolders() {
@@ -101,16 +132,13 @@
 
         loadFolders();
 
-        document.getElementById('downloadForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
+        async function startDownload(formData) {
             const logDiv = document.getElementById('log');
-            
+
             logDiv.textContent = "Requesting download...\n";
             startBtn.disabled = true;
             stopBtn.disabled = false;
-            
-            const formData = new FormData(e.target);
-            
+
             try {
                 // 1. Start the download task
                 const response = await fetch('/download', {
@@ -165,6 +193,128 @@
                 startBtn.disabled = false;
                 stopBtn.disabled = true;
             }
+        }
+
+        function hideReviewPanel() {
+            reviewPanel.classList.add('hidden');
+            reviewList.innerHTML = '';
+            pendingFormData = null;
+        }
+
+        function renderReviewItems(items) {
+            reviewList.innerHTML = '';
+            const escapeHtml = (value) => String(value || '')
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#39;');
+            items.forEach((item) => {
+                const wrap = document.createElement('div');
+                wrap.className = 'review-item';
+                wrap.innerHTML = `
+                    <div><strong>Video:</strong> ${escapeHtml(item.video_title || '(unknown)')}</div>
+                    <div><strong>Source Kind:</strong> ${escapeHtml(item.source_kind)} (${escapeHtml(item.source_confidence)})</div>
+                    <div><strong>Parsed:</strong> ${escapeHtml(item.parsed_artist)} - ${escapeHtml(item.parsed_title)}</div>
+                    <div><strong>Suggested:</strong> ${escapeHtml(item.suggested_artist)} - ${escapeHtml(item.suggested_title)} (${escapeHtml(item.provider_used)}, ${escapeHtml(item.match_confidence)})</div>
+                    <div class="review-grid">
+                        <label>Artist
+                            <input type="text" data-video-id="${escapeHtml(item.video_id)}" data-field="artist" value="${escapeHtml(item.suggested_artist || '')}">
+                        </label>
+                        <label>Title
+                            <input type="text" data-video-id="${escapeHtml(item.video_id)}" data-field="title" value="${escapeHtml(item.suggested_title || '')}">
+                        </label>
+                        <label>Album
+                            <input type="text" data-video-id="${escapeHtml(item.video_id)}" data-field="album" value="${escapeHtml(item.suggested_album || '')}">
+                        </label>
+                    </div>
+                `;
+                reviewList.appendChild(wrap);
+            });
+        }
+
+        function collectOverrides() {
+            const overrides = {};
+            reviewList.querySelectorAll('input[data-video-id]').forEach((input) => {
+                const videoId = input.getAttribute('data-video-id');
+                const field = input.getAttribute('data-field');
+                if (!overrides[videoId]) overrides[videoId] = {};
+                overrides[videoId][field] = input.value.trim();
+            });
+            return overrides;
+        }
+
+        document.getElementById('downloadForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            hideReviewPanel();
+
+            const formData = new FormData(e.target);
+            if (!reviewCheckbox.checked) {
+                resolverModeInput.value = 'balanced';
+                metadataOverridesInput.value = '{}';
+                formData.set('resolver_mode', resolverModeInput.value);
+                formData.set('metadata_overrides', metadataOverridesInput.value);
+                await startDownload(formData);
+                return;
+            }
+
+            try {
+                document.getElementById('log').textContent = 'Analyzing metadata preview...\n';
+                const previewData = new FormData();
+                previewData.append('youtube_url', formData.get('youtube_url'));
+                previewData.append('preview_limit', '5');
+
+                const response = await fetch('/preview', { method: 'POST', body: previewData });
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(result.message || 'Metadata preview failed');
+                }
+
+                const ambiguousItems = (result.items || []).filter(item => item.ambiguous);
+                if (!ambiguousItems.length) {
+                    resolverModeInput.value = 'balanced';
+                    metadataOverridesInput.value = '{}';
+                    formData.set('resolver_mode', resolverModeInput.value);
+                    formData.set('metadata_overrides', metadataOverridesInput.value);
+                    await startDownload(formData);
+                    return;
+                }
+
+                pendingFormData = formData;
+                renderReviewItems(ambiguousItems);
+                reviewPanel.classList.remove('hidden');
+                document.getElementById('log').textContent = `Metadata review required: ${ambiguousItems.length} ambiguous item(s).\n`;
+            } catch (err) {
+                document.getElementById('log').textContent = `Preview error: ${err.message}\n`;
+            }
+        });
+
+        proceedSuggestedBtn.addEventListener('click', async () => {
+            if (!pendingFormData) return;
+            const formData = pendingFormData;
+            resolverModeInput.value = 'balanced';
+            metadataOverridesInput.value = JSON.stringify(collectOverrides());
+            formData.set('resolver_mode', resolverModeInput.value);
+            formData.set('metadata_overrides', metadataOverridesInput.value);
+            hideReviewPanel();
+            await startDownload(formData);
+        });
+
+        proceedLocalBtn.addEventListener('click', async () => {
+            if (!pendingFormData) return;
+            const formData = pendingFormData;
+            resolverModeInput.value = 'local_only';
+            metadataOverridesInput.value = '{}';
+            formData.set('resolver_mode', resolverModeInput.value);
+            formData.set('metadata_overrides', metadataOverridesInput.value);
+            hideReviewPanel();
+            await startDownload(formData);
+        });
+
+        cancelReviewBtn.addEventListener('click', () => {
+            hideReviewPanel();
+            document.getElementById('log').textContent += "Review cancelled by user.\n";
         });
 
         // Handle Stop Button
