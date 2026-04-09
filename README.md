@@ -59,6 +59,8 @@ The system operates by combining a Flask web server and Shell Script within a Do
 
 4. **플레이리스트 & 라이브러리 갱신 (Playlist & Rescan)**
    - `.m3u` 파일 자동 생성
+   - 가능하면 **유튜브 재생목록 순서 그대로** `.m3u` 생성
+   - 재생목록에 없는 로컬 추가 곡은 `.m3u` 뒤에 자동으로 덧붙임
    - 완료 후 Navidrome API 자동 스캔 요청
 
 ### 추가 기능 (Advanced)
@@ -159,6 +161,7 @@ You can use the image directly from the GitHub Container Registry without buildi
 2. **YouTube URL**: 다운로드할 유튜브 동영상/재생목록 URL 입력 (기존 폴더는 자동 입력)
 3. **Start Download**: 클릭 후 하단 로그 창에서 진행 상황 확인
 4. 완료 시 Navidrome 라이브러리 자동 갱신
+5. `.id_map.txt`와 유튜브 playlist ID를 기준으로 `.m3u`가 재생목록 순서에 맞게 다시 생성됨
 
 ### 삭제 동기화
 
@@ -187,7 +190,7 @@ You can use the image directly from the GitHub Container Registry without buildi
 /music/
 └── artist-name/
     ├── Artist - Track Title.mp3     # 음악 파일
-    ├── artist-name.m3u              # 플레이리스트
+    ├── artist-name.m3u              # 유튜브 재생목록 순서를 최대한 반영한 플레이리스트
     ├── playlist_url.txt             # 재실행을 위한 URL 저장
     ├── downloaded.txt               # yt-dlp 다운로드 아카이브
     └── .id_map.txt                  # video ID ↔ 파일명 추적 (삭제 동기화용)
