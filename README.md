@@ -6,6 +6,8 @@
 This project is an **automated music downloader and library scanner** for [Navidrome](https://www.navidrome.org/) users.
 Users can easily input a YouTube (or YouTube Music) album/playlist URL via a web interface (GUI), download the music, and automatically send a scan request to the Navidrome server.
 
+Optional authenticated download support: set `YTDLP_COOKIES_FILE` to a Netscape cookies.txt path inside the container when YouTube requires sign-in for age/bot checks.
+
 ---
 
 ## 🏗️ Architecture

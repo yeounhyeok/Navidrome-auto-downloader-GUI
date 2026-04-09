@@ -24,6 +24,12 @@ fi
 # Mount path inside Docker (Default value)
 BASE_DIR="${BASE_DIR:-/music}"
 TARGET_DIR="$BASE_DIR/$FOLDER_NAME"
+YTDLP_COOKIES_FILE="${YTDLP_COOKIES_FILE:-}"
+YTDLP_EXTRA_ARGS=()
+if [ -n "$YTDLP_COOKIES_FILE" ] && [ -f "$YTDLP_COOKIES_FILE" ]; then
+    echo "Using yt-dlp cookies from: $YTDLP_COOKIES_FILE"
+    YTDLP_EXTRA_ARGS+=(--cookies "$YTDLP_COOKIES_FILE")
+fi
 
 echo "------------------------------------------"
 echo "Process Start: $FOLDER_NAME"
@@ -44,6 +50,7 @@ if [ "$MIGRATE" = "true" ]; then
 
     SCAN_TMP=$(mktemp)
     yt-dlp \
+        "${YTDLP_EXTRA_ARGS[@]}" \
         --skip-download \
         --replace-in-metadata "uploader" "(?i)\s*-\s*topic$" "" \
         --parse-metadata "title:(?P<artist>[^【】「」『』\[]+?)\s*[-–—]\s*(?P<title>.+)" \
@@ -123,6 +130,7 @@ PYEOF
     rm -f "$SCAN_TMP"
 fi
 yt-dlp \
+    "${YTDLP_EXTRA_ARGS[@]}" \
     -x \
     --audio-format mp3 \
     --audio-quality 0 \
